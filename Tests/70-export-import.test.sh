@@ -1076,7 +1076,7 @@ check "the script was written"   "yes"                        "$([ -f "$exp_relo
 check "and names no PlistBuddy"  "0"                          "$(/usr/bin/grep -c 'PlistBuddy' "$exp_reloc" | /usr/bin/tr -d ' ')"
 # Standalone is the point of the export: nothing from the app, the
 # plist edits included, which the in-app build does with plister.
-check "and nothing from the app" "0"                          "$(/usr/bin/grep -c 'plister\|Abracode\|PackageBuilder.app/' "$exp_reloc" | /usr/bin/tr -d ' ')"
+check "and nothing from the app" "0"                          "$(/usr/bin/grep -c 'plister\|Abracode\|Command.framework\|PackageBuilder.app/' "$exp_reloc" | /usr/bin/tr -d ' ')"
 /bin/rm -rf "$OMCTEST_WORK/exported-out"
 reloc_log="$OMCTEST_WORK/export-reloc.log"
 /bin/sh "$exp_reloc" --unsigned --output-dir "$OMCTEST_WORK/exported-out" > "$reloc_log" 2>&1

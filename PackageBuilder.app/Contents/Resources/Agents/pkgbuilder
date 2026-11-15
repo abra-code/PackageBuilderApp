@@ -44,7 +44,12 @@ AGENTS_DIR="$(resolve_self "$0")"
 APP_BUNDLE="$(cd "$AGENTS_DIR/../../.." >/dev/null 2>&1 && pwd)"
 
 SCRIPTS_DIR="$APP_BUNDLE/Contents/Resources/Scripts"
-SUPPORT_DIR="$APP_BUNDLE/Contents/Frameworks/Abracode.framework/Versions/A/Support"
+# The engine framework is Command.framework from Command Workshop 6 on, Abracode.framework before
+# (an app keeps the old one until it is rebuilt with AppletBuilder 6)
+SUPPORT_DIR="$APP_BUNDLE/Contents/Frameworks/Command.framework/Versions/A/Support"
+if [ ! -d "$SUPPORT_DIR" ]; then
+    SUPPORT_DIR="$APP_BUNDLE/Contents/Frameworks/Abracode.framework/Versions/A/Support"
+fi
 
 if [ ! -f "$SCRIPTS_DIR/lib.packagebuilder.sh" ]; then
     printf 'pkgbuilder: cannot find the PackageBuilder libraries under %s\n' "$SCRIPTS_DIR" >&2
