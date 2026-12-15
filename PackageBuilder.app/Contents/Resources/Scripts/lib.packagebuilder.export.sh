@@ -463,14 +463,15 @@ check_artifact_signature() {
 # a staged copy with the hardened runtime and a secure timestamp, then checked
 # against those assertions. The artifacts folder is only ever read.
 
-# is_signable <path>: a Mach-O file, or an app.
+# is_signable <path>: a Mach-O file, or a bundle with a Contents/Info.plist - an
+# app, a plug-in, a loadable bundle - but not a framework.
 is_signable() {
     g_executable="$(executable_of "$1")" || return 1
     /usr/bin/lipo -archs "$g_executable" >/dev/null 2>&1 || return 1
     [ -f "$1" ] && return 0
     case "${1%/}" in
-        *.app) [ -f "$1/Contents/Info.plist" ] ;;
-        *) return 1 ;;
+        *.framework) return 1 ;;
+        *) [ -d "$1" ] && [ -f "$1/Contents/Info.plist" ] ;;
     esac
 }
 
@@ -510,7 +511,7 @@ lacks_certificate() {
 #
 # Signing replaces a signature, so what the old one carried is handed back: its
 # entitlements, and a bare executable's identifier (one with no signature is
-# named after itself). An app goes through the signer written out below, which
+# named after itself). A bundle goes through the signer written out below, which
 # signs its nested code inside out.
 sign_staged() {
     t_entitlements="$staging_dir/sign-entitlements.plist"
@@ -523,7 +524,7 @@ sign_staged() {
     [ ! -f "$t_entitlements" ] || /usr/bin/plutil -remove 'com\.apple\.security\.get-task-allow' "$t_entitlements" >/dev/null 2>&1
     if [ -d "$1" ]; then
         [ -f "$staging_dir/codesign_applet.sh" ] \
-            || fail "$2 is an app with no signature, and this script was exported from a document with no application identity, so it has no signer for apps. Export it again after choosing one, or sign $2 before running this script."
+            || fail "$2 is a bundle with no signature, and this script was exported from a document with no application identity, so it has no signer for bundles. Export it again after choosing one, or sign $2 before running this script."
         if [ -f "$t_entitlements" ]; then
             /bin/sh "$staging_dir/codesign_applet.sh" --brief --no-entitlements-search "$1" "$application_identity" "$t_entitlements" >"$t_log" 2>&1
         else
@@ -766,9 +767,9 @@ stage_entry() {
     /usr/bin/ditto "$s_source" "$s_target" || fail "Could not copy $s_source"
     # Signed before the mode is applied: signing rewrites the file, and a mode
     # such as 0555 would forbid it. Decided on the source, with the test
-    # verify_entry used to leave the signature checks to this step: an app
-    # staged under a name without ".app" is not an app to is_signable, and the
-    # copy would ship unsigned and unchecked.
+    # verify_entry used to leave the signature checks to this step: the staged
+    # copy can carry another name, is_signable reads the name, and the copy
+    # would ship unsigned and unchecked.
     if [ -n "$application_identity" ] &&
        { [ -n "$s_signed_by" ] || [ "$s_hardened" = "1" ] || [ "$s_timestamp" = "1" ]; } &&
        is_signable "$s_source" && lacks_certificate "$s_source"; then
@@ -782,8 +783,8 @@ stage_entry() {
 PB_HELPERS
         printf '\n'
 
-        # --- The signer an app needs, only when it can be asked for ------------
-        # A bare executable is signed with one codesign call, but an app's nested
+        # --- The signer a bundle needs, only when it can be asked for ---------
+        # A bare executable is signed with one codesign call, but a bundle's nested
         # code has to be signed inside out, which is what the app's bundled
         # codesign_applet.sh does. The script has to run where PackageBuilder is
         # not installed, so the signer is written into it whole, and only for a
@@ -800,8 +801,8 @@ PB_HELPERS
                 printf 'export: the bundled signer contains the line that would end its heredoc\n' >&2
                 return 1
             fi
-            printf '%s\n' '# --- The signer for apps, from PackageBuilder'\''s bundled codesign_applet.sh ---'
-            printf '%s\n' '/bin/cat > "$staging_dir/codesign_applet.sh" <<'\''PB_CODESIGN_APPLET'\'' || fail "Could not write the signer for apps"'
+            printf '%s\n' '# --- The signer for bundles, from PackageBuilder'\''s bundled codesign_applet.sh ---'
+            printf '%s\n' '/bin/cat > "$staging_dir/codesign_applet.sh" <<'\''PB_CODESIGN_APPLET'\'' || fail "Could not write the signer for bundles"'
             /bin/cat "$codesign_applet" || return 1
             printf '%s\n' 'PB_CODESIGN_APPLET'
             printf '\n'

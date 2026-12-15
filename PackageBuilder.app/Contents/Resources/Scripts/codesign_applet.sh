@@ -78,7 +78,10 @@ if test -z "$app_to_sign"; then
     echo "'codesign --deep'. It signs every standalone Mach-O executable and library"
     echo "individually (wherever they live), then every nested code bundle"
     echo "(app/appex/framework/xpc/plugin/bundle/kext/qlgenerator/mdimporter) as a"
-    echo "bundle, deepest-first, and finally the app bundle itself."
+    echo "bundle, deepest-first, and finally the bundle itself. That can be an app or"
+    echo "any other bundle with a Contents/Info.plist: a plug-in, a loadable bundle,"
+    echo "an app extension or an XPC service. Only an app is registered with Launch"
+    echo "Services and assessed by Gatekeeper."
     echo ""
     echo "Arguments:"
     echo "  --brief            (optional) Print a compact summary instead of full output"
@@ -86,7 +89,8 @@ if test -z "$app_to_sign"; then
     echo "                     never look for a .entitlements file next to the bundle"
     echo "  --list-code        (optional) Print every path that would be signed and exit"
     echo "                     without modifying anything"
-    echo "  path/to/app        Path to the .app bundle to codesign"
+    echo "  path/to/app        Path to the .app, or other bundle with a Contents/Info.plist,"
+    echo "                     to codesign"
     echo "  identity           (optional) Signing identity. Use '-' for ad-hoc signing"
     echo "  entitlements_file  (optional) Entitlements plist, overriding auto-discovery"
     echo ""
@@ -215,17 +219,19 @@ _seal_relative_path() {
     local absolute_path="$app_to_sign/Contents"
     local remaining_path="$seal_path"
     local consumed_prefix=""
-    local component rest_of_path version_name component_seal_path crossed_boundary
+    local component
+    local rest_of_path
     while : ; do
         case "$remaining_path" in
             */*) component="${remaining_path%%/*}"; rest_of_path="${remaining_path#*/}" ;;
             *) break ;;
         esac
         absolute_path="$absolute_path/$component"
-        component_seal_path="$consumed_prefix$component"
-        crossed_boundary="no"
+        local component_seal_path="$consumed_prefix$component"
+        local crossed_boundary="no"
         # A versioned framework roots each version's resources at Versions/<v>/
         # and is sealed one version at a time.
+        local version_name
         case "$rest_of_path" in
             Versions/*/*)
                 version_name="${rest_of_path#Versions/}"
@@ -441,9 +447,25 @@ if [ "$list_code" = "yes" ]; then
     exit 0
 fi
 
+# The bundle being signed is an app or any other bundle laid out the same way,
+# with a Contents/Info.plist: a plug-in, a loadable bundle, an app extension, an
+# XPC service. Its nested code is signed the same way. What differs is only what
+# happens after signing, and only an app gets it: registration with Launch
+# Services, and the Gatekeeper "execute" assessment, which is defined for apps
+# and is not the test of a plug-in: notarization is. A framework keeps its Info.plist under
+# Versions/, not Contents/, and has to be signed by whatever builds it.
+if [ ! -f "$app_to_sign/Contents/Info.plist" ]; then
+    echo "error: not a bundle with a Contents/Info.plist: $app_to_sign"
+    exit 1
+fi
+is_app="no"
+case "$app_to_sign" in
+    *.app) is_app="yes" ;;
+esac
+
 app_id=$(/usr/bin/defaults read "$app_to_sign/Contents/Info.plist" CFBundleIdentifier)
 if test "$?" != "0"; then
-    echo "error: could not obtain bundle identifier for app at: $app_to_sign"
+    echo "error: could not obtain bundle identifier for bundle at: $app_to_sign"
     exit 1
 fi
 
@@ -453,11 +475,14 @@ verbose_echo "Removing quarantine xattr"
 app_dir=$(/usr/bin/dirname "$app_to_sign")
 
 # Look for entitlements:
-# 1. OMCApplet.entitlements next to the applet being signed
-# 2. First *.entitlements file next to the applet
-# 3. Default fallback in directory next to this script
+# 1. The .entitlements file next to the applet being signed, whatever its name (one is
+#    expected: CommandApplet.entitlements, OMCApplet.entitlements in an applet folder made
+#    before 6.0, or one named for the applet). With more than one, the first in name order is
+#    used and the others are named in a warning.
+# 2. Default fallback in directory next to this script (CommandApplet.entitlements, else
+#    OMCApplet.entitlements beside an older copy of the script)
 #
-# Steps 2 and 3 are guesses about a bundle whose folder we do not control, so
+# Both steps are guesses about a bundle whose folder we do not control, so
 # --no-entitlements-search turns them off and makes the explicit argument the
 # only source. Callers that sign arbitrary bundles should pass it: re-signing
 # drops whatever entitlements the bundle already carried, and picking up an
@@ -473,12 +498,39 @@ if [ "$entitlements_search" = "no" ]; then
     fi
 elif [ -n "$entitlements_override" ] && [ -f "$entitlements_override" ]; then
     entitlements_file="$entitlements_override"
-elif [ -f "$app_dir/OMCApplet.entitlements" ]; then
-    entitlements_file="$app_dir/OMCApplet.entitlements"
 else
-    first_ent=$(/bin/ls "$app_dir"/*.entitlements 2>/dev/null | /usr/bin/head -1)
-    if [ -n "$first_ent" ] && [ -f "$first_ent" ]; then
+    # The shell's glob is sorted by name; an unmatched pattern stays literal, which -f skips.
+    # The sort follows the locale (en_US puts alpha before Beta, C the reverse), and a
+    # terminal and an app that runs this script often differ, so the same folder could sign
+    # with different entitlements. LC_ALL=C for the glob makes it plain byte order everywhere;
+    # the caller's LC_ALL, or its absence, is put back after the loop.
+    saved_lc_all_set="${LC_ALL+set}"
+    saved_lc_all="$LC_ALL"
+    LC_ALL=C
+    first_ent=""
+    other_ents=""
+    for candidate_ent in "$app_dir"/*.entitlements; do
+        if [ ! -f "$candidate_ent" ]; then
+            continue
+        fi
+        if [ -z "$first_ent" ]; then
+            first_ent="$candidate_ent"
+        else
+            other_ents="$other_ents $(/usr/bin/basename "$candidate_ent")"
+        fi
+    done
+    if [ "$saved_lc_all_set" = "set" ]; then
+        LC_ALL="$saved_lc_all"
+    else
+        unset LC_ALL
+    fi
+    if [ -n "$other_ents" ]; then
+        echo "warning: more than one .entitlements file next to the applet; using $(/usr/bin/basename "$first_ent"), not:$other_ents" >&2
+    fi
+    if [ -n "$first_ent" ]; then
         entitlements_file="$first_ent"
+    elif [ -f "$self_dir/CommandApplet.entitlements" ]; then
+        entitlements_file="$self_dir/CommandApplet.entitlements"
     elif [ -f "$self_dir/OMCApplet.entitlements" ]; then
         entitlements_file="$self_dir/OMCApplet.entitlements"
     fi
@@ -877,7 +929,11 @@ verbose_echo ""
 # ---- Phase 4: sign the outer app bundle ----------------------------------
 # The generic phases above have already sealed all nested code, so the outer
 # bundle no longer needs (or should use) `codesign --deep`.
-echo "Signing app bundle: $app_to_sign"
+if [ "$is_app" = "yes" ]; then
+    echo "Signing app bundle: $app_to_sign"
+else
+    echo "Signing bundle: $app_to_sign"
+fi
 # The entitlements path is quoted rather than folded into one variable with the
 # other flags: a browsed-to file can sit under a folder with spaces in its name.
 if [ -n "$entitlements_file" ]; then
@@ -890,11 +946,15 @@ fi
 
 if test "$?" != "0"; then
     verbose_echo ""
-    echo "error: failed to sign app bundle"
+    echo "error: failed to sign bundle"
     exit 1
 fi
 
-refresh_app "$app_to_sign"
+if [ "$is_app" = "yes" ]; then
+    refresh_app "$app_to_sign"
+else
+    /usr/bin/touch -c "$app_to_sign"
+fi
 
 verbose_echo ""
 verbose_echo "Verifying codesigned app:"
@@ -914,6 +974,13 @@ else
     verbose_echo "-----------------------------------------"
     echo "✗ Code signature validation failed"
     exit 1
+fi
+
+# Gatekeeper assesses apps only; see is_app above. A plug-in or other bundle is
+# done here, its signature verified.
+if [ "$is_app" != "yes" ]; then
+    verbose_echo "Not an app: no Gatekeeper assessment"
+    exit 0
 fi
 
 verbose_echo ""

@@ -912,21 +912,24 @@ artifact_slices() {
 # somebody's decision, and replacing it would hide the mistake the verify stage
 # exists to name.
 
-# The bundled signer for an app, which signs its nested code inside out rather
-# than trusting "codesign --deep". A copy of the one in the repository root.
+# The bundled signer for an app or another bundle, which signs its nested code
+# inside out rather than trusting "codesign --deep". A copy of
+# Distribution/Scripts/codesign_applet.sh in the Command Workshop repository.
 codesign_applet="$app_bundle/Contents/Resources/Scripts/codesign_applet.sh"
 
 # Succeed when this is something the staging step knows how to sign: a Mach-O
-# file, or an app. Other bundles - a framework, a plug-in - have layouts the
-# bundled signer does not handle, and are left to whoever built them.
+# file, or a bundle laid out like an app, with a Contents/Info.plist - an app, a
+# plug-in, a loadable bundle, an app extension, an XPC service. A framework keeps
+# its Info.plist under Versions/, which the bundled signer does not handle, and
+# is left to whoever built it.
 # Arguments: artifact path
 artifact_is_signable() {
     local artifact="$1"
     [ -n "$(artifact_executable "$artifact")" ] || return 1
     [ -f "$artifact" ] && return 0
     case "${artifact%/}" in
-        *.app) [ -f "$artifact/Contents/Info.plist" ] ;;
-        *) return 1 ;;
+        *.framework) return 1 ;;
+        *) [ -d "$artifact" ] && [ -f "$artifact/Contents/Info.plist" ] ;;
     esac
 }
 
@@ -1074,9 +1077,9 @@ sign_staged_entry() {
     fi
     # Asked of the source, with the very test the verify stage used to leave
     # this item's signature checks to this step. Asked of the copy, the answer
-    # could differ - an app staged under a name without ".app" is not an app to
-    # artifact_is_signable - and the copy would ship with no signature and no
-    # check at all, after the verify stage said it would be signed.
+    # could differ - the staged copy can carry another name, and the test reads
+    # the name - and the copy would ship with no signature and no check at all,
+    # after the verify stage said it would be signed.
     artifact_is_signable "$source" || return 0
     artifact_lacks_certificate "$source" || return 0
 

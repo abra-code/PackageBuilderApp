@@ -135,8 +135,9 @@ against `ARTIFACTS_DIR` when it lives below that folder.
   signed as it is copied into the package: hardened runtime, secure timestamp, its
   entitlements kept (all but the debugger's `get-task-allow`, which notarization
   refuses). Only the packaged copy is signed; the artifacts folder is
-  never written to. A single executable and an `.app` are supported; a framework
-  has to arrive signed.
+  never written to. A single executable is supported, and so is any bundle with a
+  `Contents/Info.plist` - an `.app`, a `.plugin`, a `.bundle` - whose nested code
+  is signed inside out. A framework has to arrive signed.
 
 ## Status
 

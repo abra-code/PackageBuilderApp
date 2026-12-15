@@ -152,7 +152,7 @@ check "staging failed"           "1"                          "$?"
 check "on the signed copy"       "1"                          "$(log_says 'usr/local/bin/replay.*signed without a secure timestamp')"
 check "and said which copy"      "1"                          "$(log_says 'this is the copy PackageBuilder signed with -')"
 
-section "211. an app is signed inside out, and other bundles are not signed at all"
+section "211. an app or a plug-in is signed inside out, and a framework is not signed at all"
 app="$OMCTEST_WORK/Fixture.app"
 /bin/rm -rf "$app"
 /bin/mkdir -p "$app/Contents/MacOS" "$app/Contents/Helpers"
@@ -169,6 +169,35 @@ check "signing succeeded"        "0"                          "$?"
 check "the app verifies deep"    "0"                          "$(/usr/bin/codesign --verify --deep --strict "$app" >/dev/null 2>&1; echo $?)"
 check "its helper was signed"    "0"                          "$(sign_details "$app/Contents/Helpers/helper" | /usr/bin/grep -c 'not signed at all')"
 check "under its bundle id"      "Identifier=com.example.fixture" "$(sign_details "$app" | /usr/bin/grep '^Identifier=')"
+# A plug-in is laid out like an app, and signed the same way. Its nested code
+# here is a loose helper, as a plug-in's Command.framework tools are.
+plugin="$OMCTEST_WORK/Fixture.plugin"
+/bin/rm -rf "$plugin"
+/bin/mkdir -p "$plugin/Contents/MacOS" "$plugin/Contents/Helpers"
+unsigned_copy "$plugin/Contents/MacOS/Fixture"
+unsigned_copy "$plugin/Contents/Helpers/helper"
+/usr/bin/plutil -create xml1 "$plugin/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleIdentifier -string com.example.fixture.plugin "$plugin/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundleExecutable -string Fixture "$plugin/Contents/Info.plist"
+/usr/bin/plutil -replace CFBundlePackageType -string BNDL "$plugin/Contents/Info.plist"
+check "a plug-in can be signed"  "yes"                        "$(vcheck artifact_is_signable "$plugin")"
+pb_build_eval "sign_artifact '$plugin' -"
+check "signing it succeeded"     "0"                          "$?"
+check "the plug-in verifies deep" "0"                         "$(/usr/bin/codesign --verify --deep --strict "$plugin" >/dev/null 2>&1; echo $?)"
+check "its helper was signed too" "0"                         "$(sign_details "$plugin/Contents/Helpers/helper" | /usr/bin/grep -c 'not signed at all')"
+check "under the plug-in's bundle id" "Identifier=com.example.fixture.plugin" "$(sign_details "$plugin" | /usr/bin/grep '^Identifier=')"
+# Neither a folder with no Contents/Info.plist nor one with no executable is a
+# bundle the signer could take.
+bare="$OMCTEST_WORK/Bare.bundle"
+/bin/rm -rf "$bare"
+/bin/mkdir -p "$bare/Contents/MacOS"
+unsigned_copy "$bare/Contents/MacOS/Bare"
+check "no Info.plist, not signable" "no"                      "$(vcheck artifact_is_signable "$bare")"
+resources="$OMCTEST_WORK/Resources.bundle"
+/bin/rm -rf "$resources"
+/bin/mkdir -p "$resources/Contents/Resources"
+/usr/bin/plutil -create xml1 "$resources/Contents/Info.plist"
+check "no executable, not signable" "no"                      "$(vcheck artifact_is_signable "$resources")"
 framework="$OMCTEST_WORK/Fixture.framework"
 /bin/rm -rf "$framework"
 /bin/mkdir -p "$framework/Versions/A/Resources"
@@ -228,6 +257,18 @@ pb_call refresh_application_identity_picker
 check "its own row"              "1"                          "$(ui_prop $APPLICATION_IDENTITY_ID options | /usr/bin/grep -c 'Elsewhere (BBBBBBBBBB) - not in this keychain')"
 check "selected"                 "Developer ID Application: Elsewhere (BBBBBBBBBB)" "$(ui_value $APPLICATION_IDENTITY_ID)"
 check "and resolvable by index"  "Developer ID Application: Elsewhere (BBBBBBBBBB)" "$(pb_call resolve_application_identity_value 1)"
+
+section "212c. a certificate the keychain lists twice is one row"
+# What "security find-identity -v" printed on a Mac whose one Developer ID
+# Application certificate it listed twice, with the same SHA-1.
+listing='  1) 1111111111111111111111111111111111111111 "Developer ID Application: First (AAAAAAAAAA)"
+  2) 1111111111111111111111111111111111111111 "Developer ID Application: First (AAAAAAAAAA)"
+  3) 0123456789ABCDEF0123456789ABCDEF01234567 "Apple Development: First (CCCCCCCCCC)"
+  4) 76543210FEDCBA9876543210FEDCBA9876543210 "Developer ID Application: Second (BBBBBBBBBB)"
+     4 valid identities found'
+names="$(printf '%s\n' "$listing" | pb_call identity_names "Developer ID Application")"
+check "each name once, in order" "Developer ID Application: First (AAAAAAAAAA)
+Developer ID Application: Second (BBBBBBBBBB)" "$names"
 
 section "213. the exported script carries the identity, and the app signer only when asked"
 setup_replay_project

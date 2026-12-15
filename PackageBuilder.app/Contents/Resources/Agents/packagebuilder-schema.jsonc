@@ -271,8 +271,10 @@
                                            // timestamp, its entitlements kept
                                            // except get-task-allow),
                                            // then checked against VERIFY. Only
-                                           // a single Mach-O file or an .app is
-                                           // signed; the file in the artifacts
+                                           // a single Mach-O file or a bundle
+                                           // with a Contents/Info.plist (an .app,
+                                           // a .plugin) is signed, never a
+                                           // framework; the file in the artifacts
                                            // folder is never changed. Must be
                                            // in this machine's keychain.
   }

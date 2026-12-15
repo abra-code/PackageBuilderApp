@@ -308,8 +308,9 @@ never changed:
   slice with no certificate's signature, is signed. One whose every slice is
   signed with a certificate is left alone and verified as before, even when it
   fails.
-- Only a single Mach-O file or an `.app` is signed. An app's nested code is signed
-  inside out; a framework or other bundle has to arrive signed.
+- Only a single Mach-O file or a bundle with a `Contents/Info.plist` (an `.app`, a
+  `.plugin`, a `.bundle`) is signed. A bundle's nested code is signed inside out;
+  a framework has to arrive signed.
 - The signature has the hardened runtime and a secure timestamp (which needs the
   network). Entitlements the old ad-hoc signature carried are kept, except
   `get-task-allow`, which the notary service refuses, and so is a

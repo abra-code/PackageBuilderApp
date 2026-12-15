@@ -194,8 +194,9 @@ runtime and a secure timestamp, keeping any entitlements the ad-hoc signature
 carried except `get-task-allow` (notarization refuses it), and checks the signed copy against its `VERIFY`. The artifacts folder is
 never written to. Only an item that asks for a signature and has no certificate's
 signature is touched; one signed with a certificate is verified as it is, even
-when that fails. A single Mach-O file and an `.app` can be signed this way; a
-framework or other bundle has to arrive signed. The identity must be in this
+when that fails. A single Mach-O file and any bundle with a `Contents/Info.plist`
+(an `.app`, a `.plugin`, a `.bundle`) can be signed this way; a framework has to
+arrive signed. The identity must be in this
 machine's keychain, and signing needs the network for the timestamp.
 
 ## Paths and tokens

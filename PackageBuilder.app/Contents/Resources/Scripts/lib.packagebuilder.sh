@@ -3045,6 +3045,17 @@ url_to_path() {
     printf '%b' "$(printf '%s' "$path" | /usr/bin/sed 's/\\/\\\\/g; s/%/\\x/g')"
 }
 
+# The certificate names in "security find-identity" output that contain the
+# given text, each once, in the order listed. The keychain can list one
+# certificate twice - two rows with the same SHA-1 - and a menu with a row per
+# listing shows the same identity twice, with nothing to tell the rows apart.
+# Reads that output on stdin. Arguments: the text a kept name contains
+identity_names() {
+    /usr/bin/grep -F "$1" \
+        | /usr/bin/sed 's/.*"\(.*\)".*/\1/' \
+        | /usr/bin/awk '!seen[$0]++'
+}
+
 # --- Installer identity picker -----------------------------------------------
 # Print the Developer ID Installer identities in the keychain, one per line.
 #
@@ -3054,8 +3065,7 @@ url_to_path() {
 # has to be looked up under "-p basic".
 list_installer_identities() {
     /usr/bin/security find-identity -v -p basic 2>/dev/null \
-        | /usr/bin/grep "Developer ID Installer" \
-        | /usr/bin/sed 's/.*"\(.*\)".*/\1/'
+        | identity_names "Developer ID Installer"
 }
 
 NO_IDENTITY_LABEL="(no Developer ID Installer certificate found)"
@@ -3267,8 +3277,7 @@ resolve_identity_value() {
 # looks up under the codesigning policy.
 list_application_identities() {
     /usr/bin/security find-identity -v -p codesigning 2>/dev/null \
-        | /usr/bin/grep "Developer ID Application" \
-        | /usr/bin/sed 's/.*"\(.*\)".*/\1/'
+        | identity_names "Developer ID Application"
 }
 
 # Succeed when the named application identity is in the keychain. Compared as a
