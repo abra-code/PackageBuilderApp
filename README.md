@@ -11,6 +11,15 @@ wrong.
 Built with [OMC](https://github.com/abracode/OMC) 5.1 and ActionUI. Shell
 handlers only - no embedded interpreter.
 
+**[See how PackageBuilder and Notarize work together - an interactive presentation](https://abracode.com/Projects/MacDistribution/)**
+
+<a href="https://abracode.com/Projects/MacDistribution/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://abracode.com/Projects/MacDistribution/images/poster-dark.png">
+    <img src="https://abracode.com/Projects/MacDistribution/images/poster-light.png" alt="PackageBuilder and Notarize at a glance">
+  </picture>
+</a>
+
 ## Requirements
 
 | Requirement | Notes |
