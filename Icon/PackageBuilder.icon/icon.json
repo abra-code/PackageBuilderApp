@@ -8,13 +8,13 @@
         {
           "fill" : "none",
           "glass" : false,
-          "image-name" : "Cardboard-Box.svg",
-          "name" : "Cardboard-Box",
+          "image-name" : "Open-Box.svg",
+          "name" : "Open-Box",
           "position" : {
-            "scale" : 2,
+            "scale" : 2.15,
             "translation-in-points" : [
               0,
-              30
+              6
             ]
           }
         }
